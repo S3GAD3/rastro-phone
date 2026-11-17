@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://alpha.imeicheck.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://alpha.imeicheck.com https://api.veriphone.io https://phonevalidation.abstractapi.com; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#001336">
@@ -541,6 +541,37 @@ td a{word-break:break-all}
       </div>
       <div class="op-body">
         <div class="op-grid" id="opGrid"></div>
+        <div class="tac-box" style="margin-top:14px">
+          <div class="opt">
+            <h4>Consulta automática por API</h4>
+            <p>Consulta el número en un servicio de validación con tu clave personal gratuita y rellena el operador. Envía el número (E.164) al proveedor elegido. Estos servicios suelen dar el <b>operador asignado al rango</b> y pueden no reflejar una portabilidad: en España confírmalo en la CNMC.</p>
+            <div class="row">
+              <select id="opApiProv" aria-label="Proveedor de la API">
+                <option value="veriphone">Veriphone</option>
+                <option value="abstract">Abstract API</option>
+              </select>
+              <input type="password" id="opApiKey" placeholder="Clave personal del proveedor" autocomplete="off" style="flex:1 1 160px">
+              <button class="btn ghost sm" id="opApiSave" type="button">Guardar clave</button>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn sm" id="opApiRun" type="button">▶ Consultar API</button>
+              <a class="btn ghost sm" id="opApiSignup" href="#" target="_blank" rel="noopener noreferrer">Obtener clave</a>
+            </div>
+            <div class="hint" id="opApiStatus">Sin clave guardada.</div>
+            <div class="device-card" id="opApiOut"></div>
+          </div>
+          <div class="opt">
+            <h4>Pegar resultado y extraer</h4>
+            <p>Copia el texto que muestra la CNMC, el HLR u otra fuente y pégalo aquí: se detecta el operador y la fuente sin escribirlos a mano. Se procesa en el navegador; no se envía a ningún sitio.</p>
+            <textarea id="opPaste" placeholder="Pega aquí el resultado de la consulta…" style="min-height:84px"></textarea>
+            <div class="row" style="margin-top:8px">
+              <button class="btn sm" id="opExtract" type="button">Detectar operador</button>
+              <button class="btn ghost sm" id="opPasteClip" type="button">Pegar del portapapeles</button>
+            </div>
+            <div class="hint" id="opExtractInfo"></div>
+            <div class="chips" id="opExtractOut" style="margin-top:8px"></div>
+          </div>
+        </div>
         <div class="op-record">
           <input type="text" id="opName" placeholder="Operador identificado (Movistar, Vodafone, Orange, Digi…)" aria-label="Operador identificado">
           <select id="opSource" aria-label="Fuente de la consulta">
@@ -549,6 +580,8 @@ td a{word-break:break-all}
             <option>IPQS · HLR Lookup</option>
             <option>Numbering Plans</option>
             <option>FreeCarrierLookup</option>
+            <option>API de Veriphone</option>
+            <option>API de Abstract</option>
             <option>Requerimiento al operador</option>
             <option>Otra fuente</option>
           </select>
@@ -881,6 +914,10 @@ const LINKS={
   numberingPlansImei:"https://www.numberingplans.com/?page=analysis&sub=imeinr",
   libphonenumber:n=>"https://libphonenumber.appspot.com/phonenumberparser?number="+encodeURIComponent(n),
   freeCarrier:"https://freecarrierlookup.com/",
+  veriphoneApi:"https://api.veriphone.io/v2/verify",
+  veriphoneSignup:"https://veriphone.io/signup",
+  abstractApi:"https://phonevalidation.abstractapi.com/v1/",
+  abstractSignup:"https://www.abstractapi.com/api/phone-validation-api",
   truecallerBot:"https://t.me/TrueCalleRobot",
   syncme:n=>"https://sync.me/search/?number="+encodeURIComponent(n),
   epieos:"https://epieos.com/",
@@ -965,7 +1002,7 @@ function download(name,content,type="text/plain"){
 const LS_KEY="rph_vault_v3";
 let db={cases:{},history:[],prefs:{}};
 const vault={enc:false,key:null,salt:null,iters:250000,unlocked:true,storageOk:true};
-const PREF_DEFAULTS={region:"34",dorkEngine:"google",dorkVariants:"5",queryMode:"short",autoLock:"0",analyst:"",imeiApiKey:""};
+const PREF_DEFAULTS={region:"34",dorkEngine:"google",dorkVariants:"5",queryMode:"short",autoLock:"0",analyst:"",imeiApiKey:"",opApiProv:"veriphone",opApiKey_veriphone:"",opApiKey_abstract:""};
 function pref(k){return db.prefs&&db.prefs[k]!==undefined?db.prefs[k]:PREF_DEFAULTS[k]}
 function setPref(k,v){db.prefs=db.prefs||{};db.prefs[k]=v;persist()}
 function normDb(o){o=o||{};return {cases:o.cases||{},history:o.history||[],prefs:o.prefs||{}}}
@@ -1206,7 +1243,7 @@ function buildVariants(digits,cc,n){
 function freshState(){
   return {caseId:"",raw:"",digits:"",cc:"",country:"",national:"",type:"",region:"",variants:[],masked:[],
     exact:"",exactShort:"",dq:"",maskedQuery:"",contextQuery:"",
-    identity:"",email:"",context:"",analyst:"",reference:"",operator:null,imeis:[],checked:{},catDone:{},
+    identity:"",email:"",context:"",analyst:"",reference:"",operator:null,opApi:null,imeis:[],checked:{},catDone:{},
     findings:[],log:[],notes:"",warnings:[],graph:{pos:{},linkDomains:true,edgeLabels:true,hidden:{}},createdAt:"",updatedAt:""};
 }
 let state=freshState();
@@ -1390,6 +1427,98 @@ function recommendedOps(s){
     return ["cnmc-m","cnmc-f"];
   }
   return ["ipqs"];
+}
+
+/* ---------- Operadora: consulta por API (Veriphone / Abstract, clave personal) ---------- */
+const OP_API={
+  veriphone:{label:"Veriphone",host:"api.veriphone.io",source:"API de Veriphone",signup:()=>LINKS.veriphoneSignup,
+    url:(k,s)=>`${LINKS.veriphoneApi}?key=${encodeURIComponent(k)}&phone=${encodeURIComponent("+"+s.digits)}`,
+    parse:j=>{
+      if(j&&j.status&&j.status!=="success") throw new Error(j.message||"la API devolvió un error");
+      return {valid:j.phone_valid,carrier:j.carrier||"",type:j.phone_type||"",country:j.country||"",region:j.phone_region||"",intl:j.international_number||j.e164||""};
+    }},
+  abstract:{label:"Abstract API",host:"phonevalidation.abstractapi.com",source:"API de Abstract",signup:()=>LINKS.abstractSignup,
+    url:(k,s)=>`${LINKS.abstractApi}?api_key=${encodeURIComponent(k)}&phone=${encodeURIComponent(s.digits)}`,
+    parse:j=>{
+      if(j&&j.error) throw new Error(j.error.message||"la API devolvió un error");
+      return {valid:j.valid,carrier:j.carrier||"",type:j.type||"",country:(j.country&&j.country.name)||"",region:j.location||"",intl:(j.format&&j.format.international)||""};
+    }}
+};
+const OP_TYPE_ES={mobile:"Móvil",fixed_line:"Fijo",landline:"Fijo",fixed_line_or_mobile:"Fijo o móvil",voip:"VoIP",toll_free:"Gratuito",premium_rate:"Tarif. especial",shared_cost:"Coste compartido",personal_number:"Personal",pager:"Buscapersonas",uan:"Número corporativo",voicemail:"Buzón de voz",unknown:"Desconocido"};
+function opTypeEs(t){const k=String(t||"").toLowerCase().replace(/[\s-]+/g,"_");return OP_TYPE_ES[k]||t||"—"}
+function opApiKeyName(p){return "opApiKey_"+p}
+async function apiLookupOperator(s){
+  const prov=pref("opApiProv")||"veriphone",cfg=OP_API[prov],key=pref(opApiKeyName(prov));
+  if(!cfg) throw new Error("proveedor desconocido");
+  if(!key) throw new Error(`no hay clave guardada para ${cfg.label}`);
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
+  try{
+    const r=await fetch(cfg.url(key,s),{signal:ctl.signal,referrerPolicy:"no-referrer",credentials:"omit",cache:"no-store"});
+    let j=null;try{j=await r.json()}catch{}
+    if(r.status===401||r.status===403) throw new Error("la API rechaza la clave ("+r.status+")");
+    if(r.status===429||r.status===402) throw new Error("límite de consultas alcanzado ("+r.status+")");
+    if(!r.ok) throw new Error((j&&(j.message||(j.error&&j.error.message)))||"error HTTP "+r.status);
+    return {...cfg.parse(j||{}),provider:prov,source:cfg.source,ts:nowIso(),digits:s.digits};
+  }catch(e){
+    if(e&&e.name==="AbortError") throw new Error("la API no respondió a tiempo");
+    if(e instanceof TypeError) throw new Error("el navegador bloqueó la petición (CORS o red)");
+    throw e;
+  }finally{clearTimeout(timer)}
+}
+
+/* ---------- Operadora: extracción desde texto pegado (local) ---------- */
+const OP_DICT=[
+ ["Movistar",["movistar","telefonica moviles","telefonica de espana","telefonica espana","telefonica,? s\\.?a","tuenti"]],
+ ["O2 (Telefónica)",["o2 espana","\\bo2\\b"]],
+ ["Vodafone",["vodafone"]],["Lowi (Vodafone)",["lowi"]],["ONO (Vodafone)",["\\bono\\b"]],
+ ["Orange",["orange espagne","orange espana","\\borange\\b"]],["Jazztel (Orange)",["jazztel"]],["Simyo (Orange)",["simyo"]],
+ ["Yoigo (Xfera)",["yoigo","xfera"]],["MásMóvil",["masmovil","mas movil"]],["Pepephone",["pepephone"]],["MasOrange",["masorange","mas orange"]],
+ ["Digi",["digi spain","digi mobil","\\bdigi\\b"]],["Lycamobile",["lycamobile","lyca mobile"]],["Lebara",["lebara"]],
+ ["Euskaltel",["euskaltel"]],["Telecable",["telecable"]],["R (Mundo-R)",["mundo-?r\\b","\\br cable\\b"]],
+ ["Finetwork",["finetwork"]],["Avatel",["avatel"]],["Llamaya",["llamaya"]],["Hits Mobile",["hits mobile"]],["Aire Networks",["aire networks"]],
+ ["Adamo",["\\badamo\\b"]],["Carrefour Móvil",["carrefour movil"]],["Eroski Móvil",["eroski movil"]],["Virgin Telco",["virgin telco"]],
+ ["AT&T",["at&t","\\batt\\b"]],["Verizon",["verizon"]],["T-Mobile",["t-mobile","tmobile"]],["Telekom",["deutsche telekom","\\btelekom\\b"]],
+ ["EE",["\\bee limited\\b","everything everywhere"]],["Three (Hutchison)",["hutchison","three uk","\\bh3g\\b"]],
+ ["TIM",["telecom italia","\\btim\\b"]],["WindTre",["wind ?tre"]],["Iliad",["iliad"]],["Free Mobile",["free mobile"]],["SFR",["\\bsfr\\b"]],
+ ["Bouygues",["bouygues"]],["MEO",["\\bmeo\\b"]],["NOS",["nos comunicacoes"]],["Proximus",["proximus"]],["KPN",["\\bkpn\\b"]],
+ ["Swisscom",["swisscom"]],["Turkcell",["turkcell"]],["Telcel",["telcel"]],["Claro",["claro (?:brasil|chile|peru|colombia|argentina|mexico|s\\.?a)","america movil"]],["Tigo",["\\btigo\\b"]],["Entel",["\\bentel\\b"]],["Vivo",["vivo (?:brasil|s\\.?a)","telefonica brasil"]]
+].map(([name,al])=>({name,re:new RegExp("("+al.join("|")+")","g")}));
+const OP_NULL=/^(n\/?a|na|none|null|unknown|desconocid[oa]|no disponible|mobile|movil|móvil|fixed|landline|fij[oa]|valid|true|false|yes|no|si|sí|-+|—)$/i;
+function opNorm(t){return String(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase()}
+function opCanon(val){
+  const n=opNorm(val);let best=null;
+  OP_DICT.forEach(o=>{o.re.lastIndex=0;const m=o.re.exec(n);if(m&&(best===null||m.index<best.i||(m.index===best.i&&m[0].length>best.len)))best={name:o.name,i:m.index,len:m[0].length}});
+  return best?best.name:"";
+}
+function extractOperators(text){
+  const out=[],seen=new Set();
+  const push=(name,role,how)=>{name=name.trim();if(!name||OP_NULL.test(name))return;const k=opNorm(name)+"|"+role;if(seen.has(k))return;seen.add(k);out.push({name,role,how})};
+  // 1) Valores etiquetados: «Operador: X», «Carrier: X», «Original network: X»…
+  const lab=/(operador(?:a)?(?:\s+(?:actual|de\s+origen|donante|receptor|asignado|de\s+red))?|carrier(?:\s+name)?|original\s+(?:carrier|network)|current\s+(?:carrier|network)|ported\s+to|network(?:\s+name)?|operator|red\s+actual)\s*[:=\-–]\s*([^\n\r|;\t]{2,60})/gi;
+  let m;
+  while((m=lab.exec(text))){
+    const label=opNorm(m[1]),raw=m[2].split(/\s{2,}/)[0].replace(/[.,]+$/,"").trim();
+    const role=/origen|donante|original|asignado/.test(label)?"origen":/actual|current|ported|receptor/.test(label)?"actual":"";
+    push(opCanon(raw)||raw,role,"etiqueta");
+  }
+  // 2) Nombres conocidos en cualquier parte del texto
+  const n=opNorm(text),hits=[];
+  OP_DICT.forEach(o=>{o.re.lastIndex=0;let h;while((h=o.re.exec(n))){hits.push({name:o.name,i:h.index,len:h[0].length})}});
+  hits.sort((a,b)=>a.i-b.i||b.len-a.len);
+  let end=-1;hits.forEach(h=>{if(h.i<end)return;end=h.i+h.len;if(!out.some(x=>x.name===h.name))push(h.name,"","diccionario")});
+  // Prioridad: actual > sin rol > origen; etiquetados antes que diccionario
+  const rank=x=>(x.role==="actual"?0:x.role===""?1:2)*2+(x.how==="etiqueta"?0:1);
+  return out.sort((a,b)=>rank(a)-rank(b));
+}
+function detectOpSource(text,s){
+  const n=opNorm(text);
+  if(/cnmc|portabilidad|numeracionyoperadores/.test(n)) return /\bfij[ao]s?\b/.test(n)||(s&&s.type==="Fijo")?"CNMC · Portabilidad fija":"CNMC · Portabilidad móvil";
+  if(/ipqualityscore|ipqs|\bhlr\b/.test(n)) return "IPQS · HLR Lookup";
+  if(/numberingplans|numbering plans/.test(n)) return "Numbering Plans";
+  if(/freecarrierlookup|sms gateway|mms gateway/.test(n)) return "FreeCarrierLookup";
+  if(/veriphone/.test(n)) return "API de Veriphone";
+  if(/abstractapi|abstract api/.test(n)) return "API de Abstract";
+  return "";
 }
 
 /* ============== IMEI ============== */
@@ -2185,6 +2314,63 @@ function renderEngines(){
     markEngineUsed(k);saveState();renderChecklist();renderStats();
   });
 }
+function setOpSource(src){const o=[...$("#opSource").options].find(x=>x.value===src);if(o)$("#opSource").value=o.value}
+function saveOperator(name,source){
+  state.operator={name,source,ts:nowIso()};state.checked.operador=true;
+  saveState();renderOperator();renderChecklist();renderStats();renderFindings();syncGraph({kick:true});
+}
+function renderOpApiStatus(){
+  const prov=pref("opApiProv")||"veriphone",cfg=OP_API[prov]||OP_API.veriphone,k=pref(opApiKeyName(prov));
+  $("#opApiProv").value=prov;
+  $("#opApiStatus").textContent=k?`Clave de ${cfg.label} guardada (termina en …${k.slice(-4)}). Las consultas envían el número a ${cfg.host}.`:`Sin clave guardada para ${cfg.label}.`;
+  $("#opApiKey").value="";
+  $("#opApiKey").placeholder=k?"Sustituir la clave guardada":`Clave personal de ${cfg.label}`;
+  $("#opApiSignup").href=cfg.signup();
+}
+function renderOpApiOut(){
+  const box=$("#opApiOut"),r=state.opApi;
+  if(!r||r.digits!==state.digits){box.classList.remove("on");box.innerHTML="";return}
+  box.classList.add("on");
+  if(r.error){box.innerHTML=`<div class="dv-meta" style="margin:0;color:var(--danger)">${esc(r.error)}</div>`;return}
+  const valid=r.valid===true?"Sí":r.valid===false?"No":"—";
+  box.innerHTML=`<div class="dv-name">${r.carrier?esc(r.carrier):"Operador no informado"}</div>
+<div class="dv-meta">${esc(r.source)} · ${esc(fmtUtc(r.ts))}</div>
+<dl class="kv" style="margin-top:8px"><dt>Válido</dt><dd>${valid}</dd><dt>Tipo</dt><dd>${esc(opTypeEs(r.type))}</dd><dt>País</dt><dd>${esc(r.country||"—")}${r.region?` · ${esc(r.region)}`:""}</dd>${r.intl?`<dt>Formato</dt><dd><code>${esc(r.intl)}</code></dd>`:""}</dl>
+${r.carrier?`<div class="row" style="margin-top:10px"><button class="btn ok sm" type="button" id="opApiUse">Usar este operador</button><span class="hint" style="margin:0">Suele ser el operador asignado al rango: puede no reflejar una portabilidad.</span></div>`:""}`;
+  const u=$("#opApiUse");
+  if(u)u.onclick=()=>{saveOperator(r.carrier,r.source);setStatus(`Operador «${r.carrier}» registrado desde ${r.source}.`)};
+}
+async function runOpApi(){
+  if(!requireState())return;
+  const prov=pref("opApiProv")||"veriphone",cfg=OP_API[prov];
+  if(!pref(opApiKeyName(prov))){setStatus(`Guarda primero una clave de ${cfg.label} (botón «Obtener clave»).`,"warn");$("#opApiKey").focus();return}
+  const btn=$("#opApiRun");btn.disabled=true;setStatus(`Consultando ${cfg.label}…`);
+  try{
+    const r=await apiLookupOperator(state);
+    state.opApi=r;
+    logAction("api",`Operadora · ${cfg.label}${r.carrier?` · ${r.carrier}`:""}`,`https://${cfg.host}/`);
+    state.checked.operador=true;
+    setStatus(r.carrier?`${cfg.label}: ${r.carrier}. Revisa el resultado y pulsa «Usar este operador».`:`${cfg.label} no informa operador para este número.`,r.carrier?"":"warn");
+  }catch(e){
+    state.opApi={error:`${cfg.label}: ${e&&e.message?e.message:"error desconocido"}.`,digits:state.digits,ts:nowIso()};
+    setStatus(state.opApi.error,"err");
+  }finally{
+    btn.disabled=false;saveState();renderOperator();renderChecklist();renderStats();renderLog();
+  }
+}
+function runOpExtract(){
+  const text=$("#opPaste").value,info=$("#opExtractInfo"),out=$("#opExtractOut");
+  out.innerHTML="";
+  if(!text.trim()){info.textContent="Pega primero el texto del resultado.";return}
+  const src=detectOpSource(text,state),cands=extractOperators(text).slice(0,8);
+  if(src)setOpSource(src);
+  if(!cands.length){info.textContent=`No se reconoció ningún operador${src?` (fuente detectada: ${src})`:""}. Escríbelo a mano abajo.`;return}
+  const roleTxt=r=>r==="actual"?"actual":r==="origen"?"origen":"";
+  out.innerHTML=cands.map((c,i)=>`<span class="chip click" data-opc="${i}" title="Usar como operador">${roleTxt(c.role)?`<b>${roleTxt(c.role)}:</b> `:""}${esc(c.name)}</span>`).join("");
+  $$("[data-opc]").forEach(ch=>ch.onclick=()=>{const c=cands[+ch.dataset.opc];$("#opName").value=c.name;$("#opSave").focus();info.textContent=`Seleccionado «${c.name}». Comprueba la fuente y pulsa «Guardar operador».`});
+  $("#opName").value=cands[0].name;
+  info.textContent=`${cands.length>1?`${cands.length} candidatos; se propone el primero`:"Operador detectado"}${src?` · fuente: ${src}`:""}. Revisa y pulsa «Guardar operador».`;
+}
 function renderOperator(){
   const rec=recommendedOps(state);
   const order=[...opTools].sort((a,b)=>(rec.includes(b.id)?1:0)-(rec.includes(a.id)?1:0));
@@ -2199,6 +2385,7 @@ function renderOperator(){
     setStatus(val?`Se abrió «${t.name}». Valor copiado (${val}): pégalo en el formulario y anota abajo el operador.`:`Se abrió «${t.name}».`);
     $("#opName").focus();
   });
+  renderOpApiOut();
   const op=state.operator;
   $("#opSaved").textContent=op&&op.name?`✔ Operador registrado: ${op.name} · ${op.source} · ${fmtUtc(op.ts)}`:"";
   if(op&&op.name){$("#opName").value=op.name;const o=[...$("#opSource").options].find(x=>x.value===op.source);if(o)$("#opSource").value=o.value}
@@ -2430,6 +2617,7 @@ function renderApiStatus(){
   $("#imeiApiStatus").textContent=k?`Clave guardada (termina en …${k.slice(-4)}). Las consultas envían el IMEI a alpha.imeicheck.com.`:"Sin clave guardada.";
   $("#imeiApiKey").value="";
   $("#imeiApiKey").placeholder=k?"Sustituir la clave guardada":"Clave personal de ImeiCheck";
+  renderOpApiStatus();
 }
 
 /* ============== IMEI · interfaz ============== */
@@ -2776,8 +2964,16 @@ function bindEvents(){
     if(!requireState())return;
     const name=$("#opName").value.trim();
     if(!name){setStatus("Escribe el nombre del operador identificado.","warn");$("#opName").focus();return}
-    state.operator={name,source:$("#opSource").value,ts:nowIso()};state.checked.operador=true;
-    saveState();renderOperator();renderChecklist();renderStats();renderFindings();syncGraph({kick:true});setStatus("Operador registrado y añadido al grafo.");
+    saveOperator(name,$("#opSource").value);setStatus("Operador registrado y añadido al grafo.");
+  };
+  $("#opApiProv").onchange=e=>{setPref("opApiProv",e.target.value);renderOpApiStatus()};
+  $("#opApiSave").onclick=()=>{setPref(opApiKeyName(pref("opApiProv")||"veriphone"),$("#opApiKey").value.trim());renderOpApiStatus()};
+  $("#opApiKey").addEventListener("keydown",e=>{if(e.key==="Enter")$("#opApiSave").click()});
+  $("#opApiRun").onclick=runOpApi;
+  $("#opExtract").onclick=runOpExtract;
+  $("#opPasteClip").onclick=async()=>{
+    try{$("#opPaste").value=await navigator.clipboard.readText();runOpExtract()}
+    catch{$("#opExtractInfo").textContent="El navegador no permite leer el portapapeles: pega con Ctrl+V."}
   };
   $("#opClear").onclick=()=>{if(!requireState())return;state.operator=null;saveState();renderOperator();renderStats();renderFindings();syncGraph({kick:true})};
   $("#fSubmit").onclick=submitFinding;$("#fCancel").onclick=()=>{resetFindingForm();renderFindings()};
