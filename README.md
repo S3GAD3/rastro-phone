@@ -10,7 +10,8 @@
 
 ## ⚙️ Características
 
-- **Archivo único, sin backend.** Todo el código (HTML + CSS + JS) vive en un solo `.html`. No hay servidor, no hay claves de API, no se envía ni almacena ningún dato del objetivo fuera del propio navegador del investigador.
+- **Archivo único, sin backend.** Todo el código (HTML + CSS + JS) vive en un solo `.html` y no hay servidor propio. Por defecto el trabajo es local: la normalización, las variantes, el cálculo IMEI y las notas se procesan y guardan en el navegador, y los buscadores y fuentes externas solo reciben el dato cuando abres sus enlaces.
+- **APIs externas opcionales.** Puedes activar consultas automáticas con **clave propia**: operador mediante Veriphone (`api.veriphone.io`) o Abstract (`phonevalidation.abstractapi.com`), y marca/modelo del IMEI mediante IMEIcheck (`alpha.imeicheck.com`). Solo se usan si introduces tu clave y pulsas la consulta; en ese momento el número o el IMEI se envían a ese servicio. La clave se guarda en el almacenamiento local del navegador, cifrada si activas el cifrado local de expedientes.
 - **Normalización internacional automática:** detecta el prefijo de llamada entre más de 150 países, calcula el tipo de línea estimado (móvil/fijo en España, NANP en EE.UU./Canadá, internacional genérico) y genera todas las variantes de formato habituales (`+34600123456`, `600 123 456`, `600-123-456`, `00346...`, etc.).
 - **Variantes ofuscadas:** genera automáticamente formas parcialmente ocultas (`600***456`, `600 XXX 456`, etc.) tal y como aparecen en anuncios, foros o documentos filtrados, con su propia query de búsqueda entre comillas.
 - **Metabúsqueda en 9 motores:** Google, Bing, DuckDuckGo, Yandex, Brave, Startpage, Ecosia, Mojeek y Yahoo, con selector de query activa (exacta / ofuscada / exacta + contexto) y botón para lanzar todos a la vez.
@@ -94,12 +95,18 @@ No requiere instalación, dependencias de build ni configuración. Es un sitio e
 
 - HTML5 + CSS3 (sin frameworks)
 - JavaScript vanilla (sin librerías externas)
-- Google Fonts (Special Elite, Courier Prime) vía CDN — única dependencia externa, solo tipografía
+- Sin librerías ni tipografías externas: la página no carga recursos de terceros al abrirse
 
 ---
 
 ## ⚠️ Uso previsto
 
-Herramienta de **uso interno autorizado** para investigación de ciberinteligencia y cibercrimen. Únicamente construye y abre enlaces a información pública o motores de búsqueda públicos; no accede, automatiza scraping ni almacena datos de terceros. El investigador es responsable de verificar visualmente cada resultado y de operar dentro del marco legal aplicable a su investigación. Una coincidencia del número no constituye atribución suficiente: debe corroborarse con identidad, temporalidad, contexto y fuentes independientes.
+Herramienta para la **investigación en fuentes abiertas**. Construye y abre enlaces a información pública o motores de búsqueda públicos y, solo si lo activas con tu clave, consulta las APIs opcionales indicadas arriba; no automatiza scraping. El investigador es responsable de verificar visualmente cada resultado y de operar dentro del marco legal aplicable a su investigación. Una coincidencia del número no constituye atribución suficiente: debe corroborarse con identidad, temporalidad, contexto y fuentes independientes.
+
+---
+
+## 📄 Licencia
+
+MIT. Consulta [LICENSE](LICENSE).
 
 ---
